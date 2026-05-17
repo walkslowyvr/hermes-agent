@@ -856,6 +856,16 @@ class HonchoSessionManager:
             return [str(item) for item in card if item]
         return [str(card)]
 
+    @staticmethod
+    def _context_card_lines(ctx: dict[str, Any]) -> list[str]:
+        """Extract peer-card facts from a context result."""
+        card = ctx.get("card")
+        if not card:
+            return []
+        if isinstance(card, str):
+            return [line.strip() for line in card.splitlines() if line.strip()]
+        return HonchoSessionManager._normalize_card(card)
+
     def _fetch_peer_card(self, peer_id: str, *, target: str | None = None) -> list[str]:
         """Fetch a peer card directly from the peer object.
 
@@ -1017,7 +1027,10 @@ class HonchoSessionManager:
 
         try:
             observer_peer_id, target_peer_id = self._resolve_observer_target(session, peer)
-            return self._fetch_peer_card(observer_peer_id, target=target_peer_id)
+            card = self._fetch_peer_card(observer_peer_id, target=target_peer_id)
+            if card:
+                return card
+            return self._context_card_lines(self.get_session_context(session_key, peer=peer))
         except Exception as e:
             logger.debug("Failed to fetch peer card from Honcho: %s", e)
             return []
@@ -1057,6 +1070,12 @@ class HonchoSessionManager:
                 search_query=query,
                 target=target,
             )
+            if not ctx["representation"] or not ctx["card"]:
+                session_ctx = self.get_session_context(session_key, peer=peer)
+                if not ctx["representation"]:
+                    ctx["representation"] = session_ctx.get("representation", "") or ""
+                if not ctx["card"]:
+                    ctx["card"] = self._context_card_lines(session_ctx)
             parts = []
             if ctx["representation"]:
                 parts.append(ctx["representation"])

@@ -212,6 +212,28 @@ class TestPeerLookupHelpers:
         assert mgr.get_peer_card(session.key) == ["Name: Robert"]
         assistant_peer.get_card.assert_called_once_with(target=session.user_peer_id)
 
+    def test_get_peer_card_falls_back_to_session_context_card(self):
+        mgr, session = self._make_cached_manager()
+        assistant_peer = MagicMock()
+        assistant_peer.get_card.return_value = []
+        honcho_session = MagicMock()
+        honcho_session.context.return_value = SimpleNamespace(
+            summary=None,
+            peer_representation="",
+            peer_card=["Weekly investment research preference"],
+            messages=[],
+        )
+        mgr._get_or_create_peer = MagicMock(return_value=assistant_peer)
+        mgr._sessions_cache[session.honcho_session_id] = honcho_session
+
+        assert mgr.get_peer_card(session.key) == ["Weekly investment research preference"]
+        assistant_peer.get_card.assert_called_once_with(target=session.user_peer_id)
+        honcho_session.context.assert_called_once_with(
+            summary=True,
+            peer_target=session.user_peer_id,
+            peer_perspective=session.user_peer_id,
+        )
+
     def test_search_context_uses_assistant_perspective_with_target(self):
         mgr, session = self._make_cached_manager()
         assistant_peer = MagicMock()
@@ -228,6 +250,38 @@ class TestPeerLookupHelpers:
         assistant_peer.context.assert_called_once_with(
             target=session.user_peer_id,
             search_query="neuralancer",
+        )
+
+    def test_search_context_falls_back_to_session_context_card(self):
+        mgr, session = self._make_cached_manager()
+        assistant_peer = MagicMock()
+        assistant_peer.context.return_value = SimpleNamespace(
+            representation="",
+            peer_card=[],
+        )
+        assistant_peer.representation.return_value = ""
+        assistant_peer.get_card.return_value = []
+        honcho_session = MagicMock()
+        honcho_session.context.return_value = SimpleNamespace(
+            summary=None,
+            peer_representation="",
+            peer_card=["Weekly investment research preference"],
+            messages=[],
+        )
+        mgr._get_or_create_peer = MagicMock(return_value=assistant_peer)
+        mgr._sessions_cache[session.honcho_session_id] = honcho_session
+
+        result = mgr.search_context(session.key, "weekly research")
+
+        assert "- Weekly investment research preference" in result
+        assistant_peer.context.assert_called_once_with(
+            target=session.user_peer_id,
+            search_query="weekly research",
+        )
+        honcho_session.context.assert_called_once_with(
+            summary=True,
+            peer_target=session.user_peer_id,
+            peer_perspective=session.user_peer_id,
         )
 
     def test_search_context_unified_mode_uses_user_self_context(self):
